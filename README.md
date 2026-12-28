@@ -25,7 +25,8 @@ curl -i -u admin:secret http://localhost:8080/
 
 ## systemd で動かす
 
-認証情報は `/etc/default/reboot-due` に置き、環境変数で渡します。
+設定は `/etc/default/reboot-due` に置きます。
+`--days` と `--port` は `ARGS` にまとめて書き、認証情報は環境変数で渡します。
 
 ```sh
 go build

@@ -5,7 +5,7 @@ After=network.target
 [Service]
 EnvironmentFile=/etc/default/reboot-due
 # 認証情報は ps で見えないよう引数に書かず、環境変数のまま渡す。
-ExecStart=/usr/local/bin/reboot-due --days ${REBOOT_DUE_DAYS} --port ${REBOOT_DUE_PORT}
+ExecStart=/usr/local/bin/reboot-due $ARGS
 Restart=on-failure
 RestartSec=5
 # 設定エラー (終了コード 2) では再起動を繰り返さない。
