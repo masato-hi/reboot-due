@@ -2,7 +2,6 @@ package main
 
 import (
 	"errors"
-	"math"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -61,7 +60,7 @@ func TestValidate(t *testing.T) {
 	}
 	for _, c := range []config{
 		{port: 8080},
-		{days: math.NaN(), port: 8080},
+		{days: -1, port: 8080},
 		{days: 30, port: 0},
 		{days: 30, port: 65536},
 		{days: 30, port: 8080, user: "a"},

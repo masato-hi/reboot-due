@@ -18,16 +18,15 @@ import (
 const secondsPerDay = 24 * 60 * 60
 
 type config struct {
-	days     float64
+	days     int
 	port     int
 	user     string
 	password string
 }
 
 func (c config) validate() error {
-	// NaN も弾くため、否定形で比較する。
-	if !(c.days > 0) {
-		return errors.New("--days には 0 より大きい日数を指定してください")
+	if c.days < 1 {
+		return errors.New("--days には 1 以上の整数を指定してください")
 	}
 	if c.port < 1 || c.port > 65535 {
 		return errors.New("--port には 1 から 65535 を指定してください")
@@ -58,7 +57,7 @@ func readUptime() (float64, error) {
 	return parseUptime(string(b))
 }
 
-func statusHandler(days float64, uptime func() (float64, error)) http.Handler {
+func statusHandler(days int, uptime func() (float64, error)) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		seconds, err := uptime()
@@ -68,12 +67,12 @@ func statusHandler(days float64, uptime func() (float64, error)) http.Handler {
 			return
 		}
 		status, message := http.StatusOK, "OK"
-		if seconds > days*secondsPerDay {
+		if seconds > float64(days)*secondsPerDay {
 			status, message = http.StatusServiceUnavailable, "REBOOT DUE"
 		}
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		w.WriteHeader(status)
-		fmt.Fprintf(w, "%s: uptime %.2f days (limit %g days)\n", message, seconds/secondsPerDay, days)
+		fmt.Fprintf(w, "%s: uptime %.2f days (limit %d days)\n", message, seconds/secondsPerDay, days)
 	})
 }
 
@@ -120,7 +119,7 @@ func main() {
 		user:     os.Getenv("BASIC_AUTH_USER"),
 		password: os.Getenv("BASIC_AUTH_PASSWORD"),
 	}
-	flag.Float64Var(&c.days, "days", 0, "uptime の上限日数。超えると 503 を返す (必須)")
+	flag.IntVar(&c.days, "days", 0, "uptime の上限日数。超えると 503 を返す (必須)")
 	flag.IntVar(&c.port, "port", 8080, "待ち受けポート (既定値 8080)")
 	flag.Usage = func() { printUsage(flag.CommandLine) }
 	flag.Parse()
@@ -142,6 +141,6 @@ func main() {
 		WriteTimeout: 10 * time.Second,
 		IdleTimeout:  60 * time.Second,
 	}
-	log.Printf("ポート %d で待ち受けます (上限 %g 日, 認証 %t)", c.port, c.days, c.user != "")
+	log.Printf("ポート %d で待ち受けます (上限 %d 日, 認証 %t)", c.port, c.days, c.user != "")
 	log.Fatal(server.ListenAndServe())
 }
