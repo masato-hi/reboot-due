@@ -7,21 +7,29 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io/fs"
 	"log"
 	"net/http"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 )
 
-const secondsPerDay = 24 * 60 * 60
+const (
+	secondsPerDay      = 24 * 60 * 60
+	rebootRequiredPath = "/run/reboot-required"
+)
 
 type config struct {
 	days     int
 	port     int
 	user     string
 	password string
+
+	checkRebootRequired bool
+	rebootRequiredPath  string
 }
 
 func (c config) validate() error {
@@ -57,7 +65,26 @@ func readUptime() (float64, error) {
 	return parseUptime(string(b))
 }
 
-func statusHandler(days int, uptime func() (float64, error)) http.Handler {
+// readRebootRequired は、更新の適用に再起動が必要かどうかと、その原因のパッケージ名を返す。
+// path は Debian 系で再起動が必要なときに作られるファイルで、パッケージ名は path + ".pkgs" に記録される。
+func readRebootRequired(path string) (bool, []string, error) {
+	if _, err := os.Stat(path); errors.Is(err, fs.ErrNotExist) {
+		return false, nil, nil
+	} else if err != nil {
+		return false, nil, err
+	}
+	b, err := os.ReadFile(path + ".pkgs")
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		// パッケージ名は補足情報なので、読めなくても判定は続ける。
+		log.Printf("パッケージ名の取得に失敗しました: %v", err)
+	}
+	// 更新のたびに追記されるため、重複を除く。
+	pkgs := strings.Fields(string(b))
+	slices.Sort(pkgs)
+	return true, slices.Compact(pkgs), nil
+}
+
+func statusHandler(c config, uptime func() (float64, error)) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		seconds, err := uptime()
@@ -66,13 +93,37 @@ func statusHandler(days int, uptime func() (float64, error)) http.Handler {
 			http.Error(w, "failed to read uptime", http.StatusInternalServerError)
 			return
 		}
+		var required bool
+		var pkgs []string
+		if c.checkRebootRequired {
+			required, pkgs, err = readRebootRequired(c.rebootRequiredPath)
+			if err != nil {
+				log.Printf("再起動要否の取得に失敗しました: %v", err)
+				http.Error(w, "failed to check reboot-required", http.StatusInternalServerError)
+				return
+			}
+		}
+
 		status, message := http.StatusOK, "OK"
-		if seconds > float64(days)*secondsPerDay {
+		if seconds > float64(c.days)*secondsPerDay {
 			status, message = http.StatusServiceUnavailable, "REBOOT DUE"
+		}
+		body := fmt.Sprintf("%s: uptime %.2f days (limit %d days)\n", message, seconds/secondsPerDay, c.days)
+		if required {
+			line := "REBOOT REQUIRED"
+			if len(pkgs) > 0 {
+				line += ": " + strings.Join(pkgs, ", ")
+			}
+			// 日数も超過していれば、両方の理由を表示する。
+			if status == http.StatusOK {
+				body = ""
+			}
+			status = http.StatusServiceUnavailable
+			body = line + "\n" + body
 		}
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		w.WriteHeader(status)
-		fmt.Fprintf(w, "%s: uptime %.2f days (limit %d days)\n", message, seconds/secondsPerDay, days)
+		fmt.Fprint(w, body)
 	})
 }
 
@@ -96,7 +147,7 @@ func basicAuth(user, password string, next http.Handler) http.Handler {
 }
 
 func newHandler(c config, uptime func() (float64, error)) http.Handler {
-	h := statusHandler(c.days, uptime)
+	h := statusHandler(c, uptime)
 	if c.user != "" {
 		h = basicAuth(c.user, c.password, h)
 	}
@@ -109,7 +160,10 @@ func printUsage(fs *flag.FlagSet) {
 	fmt.Fprintf(w, "Usage of %s:\n", fs.Name())
 	fs.VisitAll(func(f *flag.Flag) {
 		typeName, usage := flag.UnquoteUsage(f)
-		fmt.Fprintf(w, "  --%s %s\n    \t%s\n", f.Name, typeName, usage)
+		if typeName != "" {
+			typeName = " " + typeName
+		}
+		fmt.Fprintf(w, "  --%s%s\n    \t%s\n", f.Name, typeName, usage)
 	})
 }
 
@@ -118,9 +172,12 @@ func main() {
 	c := config{
 		user:     os.Getenv("BASIC_AUTH_USER"),
 		password: os.Getenv("BASIC_AUTH_PASSWORD"),
+
+		rebootRequiredPath: rebootRequiredPath,
 	}
 	flag.IntVar(&c.days, "days", 0, "uptime の上限日数。超えると 503 を返す (必須)")
 	flag.IntVar(&c.port, "port", 8080, "待ち受けポート (既定値 8080)")
+	flag.BoolVar(&c.checkRebootRequired, "check-reboot-required", false, "更新の適用に再起動が必要な場合 ("+rebootRequiredPath+" がある場合) も 503 を返す")
 	flag.Usage = func() { printUsage(flag.CommandLine) }
 	flag.Parse()
 

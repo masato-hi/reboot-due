@@ -4,6 +4,8 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"testing"
 )
 
@@ -40,6 +42,62 @@ func TestHandler(t *testing.T) {
 				t.Errorf("status = %d, want %d", w.Code, tt.want)
 			}
 		})
+	}
+}
+
+func TestCheckRebootRequired(t *testing.T) {
+	const under, over = 1 * secondsPerDay, 31 * secondsPerDay
+	tests := []struct {
+		name    string
+		enabled bool
+		flag    bool
+		pkgs    string
+		uptime  float64
+		want    int
+		body    string
+	}{
+		{"無効なら無視", false, true, "linux-base\n", under, 200, "OK: uptime 1.00 days (limit 30 days)\n"},
+		{"再起動不要", true, false, "", under, 200, "OK: uptime 1.00 days (limit 30 days)\n"},
+		{"パッケージ名なし", true, true, "", under, 503, "REBOOT REQUIRED\n"},
+		{"重複を除く", true, true, "linux-base\nlibc6\nlinux-base\n", under, 503, "REBOOT REQUIRED: libc6, linux-base\n"},
+		{"日数だけ超過", true, false, "", over, 503, "REBOOT DUE: uptime 31.00 days (limit 30 days)\n"},
+		{"両方", true, true, "libc6\n", over, 503, "REBOOT REQUIRED: libc6\nREBOOT DUE: uptime 31.00 days (limit 30 days)\n"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "reboot-required")
+			if tt.flag {
+				writeFile(t, path, "")
+			}
+			if tt.pkgs != "" {
+				writeFile(t, path+".pkgs", tt.pkgs)
+			}
+			c := config{days: 30, checkRebootRequired: tt.enabled, rebootRequiredPath: path}
+			w := httptest.NewRecorder()
+			newHandler(c, func() (float64, error) { return tt.uptime, nil }).ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/", nil))
+			if w.Code != tt.want || w.Body.String() != tt.body {
+				t.Errorf("got %d %q, want %d %q", w.Code, w.Body.String(), tt.want, tt.body)
+			}
+		})
+	}
+}
+
+func TestCheckRebootRequiredError(t *testing.T) {
+	// 通常ファイルをディレクトリとして参照させ、「存在しない」以外のエラーを起こす。
+	file := filepath.Join(t.TempDir(), "file")
+	writeFile(t, file, "")
+	c := config{days: 30, checkRebootRequired: true, rebootRequiredPath: filepath.Join(file, "reboot-required")}
+	w := httptest.NewRecorder()
+	newHandler(c, func() (float64, error) { return 1, nil }).ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/", nil))
+	if w.Code != http.StatusInternalServerError {
+		t.Errorf("status = %d, want 500", w.Code)
+	}
+}
+
+func writeFile(t *testing.T, path, content string) {
+	t.Helper()
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
 	}
 }
 
