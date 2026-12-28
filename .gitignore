@@ -33,3 +33,6 @@ go.work.sum
 # .idea/
 # .vscode/
 /reboot-due
+
+# GoReleaser output
+/dist/

@@ -1,0 +1,33 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: false # 外部依存がなく go.sum が存在しないため
+      - name: gofmt
+        run: |
+          files=$(gofmt -l .)
+          echo "$files"
+          test -z "$files"
+      - run: go vet ./...
+      - run: go test -race ./...
+      # リリース設定の不備をタグ付け前に検出する。公開はしない。
+      - uses: goreleaser/goreleaser-action@v7
+        with:
+          version: "~> v2"
+          args: release --snapshot --clean

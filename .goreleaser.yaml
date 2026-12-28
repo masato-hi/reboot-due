@@ -1,0 +1,19 @@
+version: 2
+
+project_name: reboot-due
+
+builds:
+  - env:
+      - CGO_ENABLED=0
+    goos: [linux]
+    goarch: [amd64, arm64]
+    flags: [-trimpath]
+
+archives:
+  - files:
+      - LICENSE
+      - README.md
+      - deploy/*
+
+checksum:
+  name_template: checksums.txt

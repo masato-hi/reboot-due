@@ -41,6 +41,9 @@ sudo systemctl enable --now reboot-due
 設定を変更したら `sudo systemctl restart reboot-due` で反映します。
 パスワードが空のままだと、認証なしで公開されるのを防ぐため起動に失敗します。
 
+ビルド済みバイナリは [Releases](https://github.com/masato-hi/reboot-due/releases) から入手できます (Linux amd64 / arm64)。
+アーカイブには `deploy/` も含まれるので、展開先で `go build` を除く上記の手順を実行してください。
+
 ## ステータスコード
 
 | コード | 条件 |
@@ -53,3 +56,12 @@ sudo systemctl enable --now reboot-due
 ## 注意
 
 - ベーシック認証は暗号化されません。外部に公開する場合は HTTPS のリバースプロキシを経由してください。
+
+## リリース
+
+`v` で始まるタグをプッシュすると、GitHub Actions が GoReleaser でビルドし、GitHub Releases に公開します。
+
+```sh
+git tag v1.0.0
+git push origin v1.0.0
+```
