@@ -104,6 +104,16 @@ func newHandler(c config, uptime func() (float64, error)) http.Handler {
 	return h
 }
 
+// printUsage は flag 標準の表示と異なり、引数を "--" 付きで表示する。
+func printUsage(fs *flag.FlagSet) {
+	w := fs.Output()
+	fmt.Fprintf(w, "Usage of %s:\n", fs.Name())
+	fs.VisitAll(func(f *flag.Flag) {
+		typeName, usage := flag.UnquoteUsage(f)
+		fmt.Fprintf(w, "  --%s %s\n    \t%s\n", f.Name, typeName, usage)
+	})
+}
+
 func main() {
 	// 認証情報は ps で見えないよう、引数ではなく環境変数でのみ受け取る。
 	c := config{
@@ -111,7 +121,8 @@ func main() {
 		password: os.Getenv("BASIC_AUTH_PASSWORD"),
 	}
 	flag.Float64Var(&c.days, "days", 0, "uptime の上限日数。超えると 503 を返す (必須)")
-	flag.IntVar(&c.port, "port", 8080, "待ち受けポート")
+	flag.IntVar(&c.port, "port", 8080, "待ち受けポート (既定値 8080)")
+	flag.Usage = func() { printUsage(flag.CommandLine) }
 	flag.Parse()
 
 	err := c.validate()
