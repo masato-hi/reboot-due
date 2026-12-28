@@ -1,0 +1,6 @@
+# /etc/default/reboot-due (所有者 root:root, パーミッション 600)
+REBOOT_DUE_DAYS=30
+REBOOT_DUE_PORT=8080
+BASIC_AUTH_USER=admin
+# 必ず設定すること。記号を含む場合はシングルクォートで囲む。
+BASIC_AUTH_PASSWORD=
