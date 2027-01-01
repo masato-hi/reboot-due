@@ -11,6 +11,9 @@ RestartSec=5
 # 設定エラー (終了コード 2) では再起動を繰り返さない。
 RestartPreventExitStatus=2
 
+# rebootdue が未作成なら、DynamicUser により起動中だけ自動で割り当てられる。
+User=rebootdue
+Group=rebootdue
 DynamicUser=yes
 NoNewPrivileges=yes
 ProtectSystem=strict
